@@ -33,7 +33,7 @@ def test_close_hides_window_when_background_mode_is_on(window, monkeypatch):
     assert window.state() == "withdrawn"  # hidden, still running
     window.show_window()
     window.update()
-    assert window.state() == "normal"
+    assert window.state() in ("normal", "zoomed")  # macOS reports "zoomed" when the window fills a small screen
 
 
 def test_close_quits_when_background_mode_is_off(window, monkeypatch):

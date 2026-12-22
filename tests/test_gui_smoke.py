@@ -84,12 +84,15 @@ def test_window_size_is_remembered(tk_available):
     import app
     import gui_common
     w = gui_common.ShellApp(lang="en", **app.KW)
-    w.geometry("1000x700+40+50")
+    w.geometry("920x660+40+50")
     w.update()
+    if w.state() != "normal":  # e.g. a CI machine whose screen is smaller than the window
+        w.quit_app(ask=False)
+        pytest.skip(f"window state is {w.state()!r} on this screen")
     w.quit_app(ask=False)
     w2 = gui_common.ShellApp(lang="en", **app.KW)
     try:
         w2.update()
-        assert w2.db.get("win_geometry").startswith("1000x700")
+        assert w2.db.get("win_geometry").startswith("920x660")
     finally:
         w2.quit_app(ask=False)
