@@ -60,11 +60,13 @@ def test_table_split_and_sorting_in_window(tk_available):
             w.geometry("1100x800")
             w.update()
             before_table = tree.winfo_height()
+            start_h = page.log_h
+            limit = max(page.LOG_MIN, page.body.winfo_height() / page._scaling() - page.TABLE_MIN - 30)
             page._grip_press(types.SimpleNamespace(y_root=500))
             page._grip_drag(types.SimpleNamespace(y_root=400))  # drag the bar up: log grows by 100
             page._grip_release(None)
             w.update()
-            assert page.log_h > 200
+            assert abs(page.log_h - min(start_h + 100 * 1 / page._scaling(), limit)) < 2  # a small screen caps it
             page._grip_press(types.SimpleNamespace(y_root=400))
             page._grip_drag(types.SimpleNamespace(y_root=5000))  # far down: log at its minimum, table grows
             page._grip_release(None)
@@ -97,3 +99,19 @@ def test_window_size_is_remembered(tk_available):
         assert w2.db.get("win_geometry") == shown
     finally:
         w2.quit_app(ask=False)
+
+
+def test_pages_do_not_hide_canvas_methods(tk_available):
+    import tkinter
+    import app
+    import gui_common
+    w = gui_common.ShellApp(lang="en", **app.KW)
+    try:
+        own = set(dir(tkinter.Canvas))
+        for page in w.pages.values():
+            for cls in type(page).__mro__:
+                if cls.__module__ in ("app", "gui_common") and cls is not gui_common.Glass:
+                    clash = {n for n in vars(cls) if n in own and not n.startswith("_") and n != "info"}
+                    assert not clash, f"{cls.__name__} hides {clash}"
+    finally:
+        w.quit_app(ask=False)
