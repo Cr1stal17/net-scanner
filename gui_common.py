@@ -1211,6 +1211,8 @@ class ShellApp(ctk.CTk):
             except Exception:
                 pass
         self.destroy()
+        import gc
+        gc.collect()  # free Tk objects now, in this thread; never later inside a worker thread
 
 
 def claim_single_instance(app_name):

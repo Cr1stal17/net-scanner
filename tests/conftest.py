@@ -47,6 +47,10 @@ def english_and_isolated(monkeypatch, tmp_path):
     yield
     clear_stop_flags()  # closing a test window sets them, like closing the real app
     i18n.set_lang("en")
+    # Free closed windows' Tk objects here, in the main thread. If Python collects them later inside a
+    # worker thread (backup, tray), Tk is called from the wrong thread and that thread can hang.
+    import gc
+    gc.collect()
 
 
 def clear_stop_flags():
