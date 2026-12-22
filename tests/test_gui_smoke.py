@@ -89,10 +89,11 @@ def test_window_size_is_remembered(tk_available):
     if w.state() != "normal":  # e.g. a CI machine whose screen is smaller than the window
         w.quit_app(ask=False)
         pytest.skip(f"window state is {w.state()!r} on this screen")
+    shown = w.geometry()  # the system may adjust the size a little (macOS menu bar, window frame)
     w.quit_app(ask=False)
     w2 = gui_common.ShellApp(lang="en", **app.KW)
     try:
         w2.update()
-        assert w2.db.get("win_geometry").startswith("920x660")
+        assert w2.db.get("win_geometry") == shown
     finally:
         w2.quit_app(ask=False)

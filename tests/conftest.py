@@ -8,6 +8,32 @@ sys.path.insert(0, str(ROOT))
 
 import i18n  # noqa: E402
 
+
+def _retry_tk_start():
+    """
+    GitHub's Windows machines sometimes fail to read Tk's init.tcl for a moment ("couldn't read file ...
+    No error", likely a virus scan of freshly unpacked files). Try again instead of failing the test.
+    """
+    try:
+        import tkinter
+        import time
+    except ImportError:
+        return
+    original = tkinter.Tk.__init__
+
+    def patient_init(self, *args, **kwargs):
+        for attempt in range(4):
+            try:
+                return original(self, *args, **kwargs)
+            except tkinter.TclError as e:
+                if "init.tcl" not in str(e) or attempt == 3:
+                    raise
+                time.sleep(1.5)
+    tkinter.Tk.__init__ = patient_init
+
+
+_retry_tk_start()
+
 APP_NAMES = ("SMARTSORTER", "AUTOBACKUP", "NETSCANNER", "REPORTGENERATOR", "FILETOOLKIT")
 
 
