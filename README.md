@@ -91,15 +91,14 @@ python netscan.py --monitor --watch devices.json    # следить тольк�
 ### Как выпустить новую версию
 
 1. Внесите изменения и поменяйте номер в `app.py`: `APP_NAME, VERSION = "NetScanner", "1.6.1"`.
-2. Загрузите и поставьте метку версии:
+2. Загрузите изменения:
    ```bash
    git commit -am "Что изменилось"
    git push
-   git tag v1.6.1 && git push origin v1.6.1
    ```
-3. GitHub Actions прогонит тесты, соберёт программу для Windows, macOS и Linux и опубликует выпуск (вкладка **Releases**). Установленные программы сами предложат обновиться.
+3. GitHub Actions заметит новый номер, прогонит тесты, соберёт программу для Windows, macOS и Linux и опубликует выпуск `v1.6.1` (вкладка **Releases**). Установленные программы сами предложат обновиться.
 
-Метка должна совпадать с версией в `app.py`, иначе сборка остановится с понятной ошибкой.
+Если номер версии не менялся, при загрузке только прогоняются тесты, а новый выпуск не создаётся.
 
 ## Автотесты
 
@@ -129,7 +128,7 @@ git commit -m "NetScanner 1.6.0"
 git branch -M main
 git remote add origin https://github.com/Cr1stal17/net-scanner.git
 git push -u origin main
-git tag v1.6.0 && git push origin v1.6.0   # запускает сборку и выпуск
+# GitHub Actions сам соберёт и опубликует выпуск версии из app.py
 ```
 
 После пуша тега GitHub Actions соберёт программу для Windows, macOS и Linux и приложит архивы к релизу. Ход сборки виден на вкладке **Actions**.

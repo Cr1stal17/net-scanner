@@ -1,20 +1,55 @@
 name: Build
 
-# Builds the app for Windows, macOS and Linux and publishes a GitHub Release.
-# Start it by pushing a version tag that matches VERSION in app.py:
-#     git tag v1.6.1 && git push origin v1.6.1
-# Installed apps find the new release by themselves and offer to update.
-# It can also be started by hand (Actions -> Build -> Run workflow) to just build, without a release.
+# Release = change VERSION in app.py and push to main. That is all:
+#   1. "version" sees that there is no release v<VERSION> yet,
+#   2. "build" tests and builds the app on Windows, macOS and Linux,
+#   3. "release" publishes GitHub Release v<VERSION> with the archives and their SHA-256.
+# Installed apps then offer the update by themselves.
+# Pushes that do not change VERSION only run the tests (tests.yml).
+# Actions -> Build -> Run workflow builds without publishing (to try a build).
 on:
   push:
+    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      release: ${{ steps.v.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        shell: bash
+        run: |
+          VER=$(sed -nE 's/^APP_NAME, VERSION = "[^"]+", "([^"]+)".*/\1/p' app.py)
+          if [ -z "$VER" ]; then echo "::error::VERSION not found in app.py"; exit 1; fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            if [ "${{ github.ref_name }}" != "v$VER" ]; then echo "::error::Tag ${{ github.ref_name }} does not match VERSION $VER in app.py"; exit 1; fi
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          elif git ls-remote --exit-code --tags origin "refs/tags/v$VER" > /dev/null; then
+            echo "Release v$VER already exists: nothing to publish"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "push" ]; then
+            echo "New version v$VER: building and publishing"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
+    needs: version
+    if: needs.version.outputs.release == 'true' || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
@@ -25,18 +60,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Tag must match the version in app.py
-        if: startsWith(github.ref, 'refs/tags/')
-        shell: bash
-        run: |
-          python - <<'PY'
-          import re, sys
-          ver = re.search(r'APP_NAME, VERSION = "[^"]+", "([^"]+)"', open("app.py", encoding="utf-8").read()).group(1)
-          tag = "${{ github.ref_name }}".lstrip("v")
-          if ver != tag:
-              sys.exit(f"Tag v{tag} does not match VERSION = {ver} in app.py")
-          print("version", ver)
-          PY
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
@@ -50,14 +73,27 @@ jobs:
       - name: Checksums
         shell: bash
         run: |
-          python -c "import glob,hashlib; [open(f+'.sha256','w').write(hashlib.sha256(open(f,'rb').read()).hexdigest()+'  '+f.split('/')[-1]+'\n') for f in glob.glob('release/*.zip')]"
+          cd release
+          for f in *.zip; do python -c "import hashlib,sys; f=sys.argv[1]; print(hashlib.sha256(open(f,'rb').read()).hexdigest() + '  ' + f)" "$f" > "$f.sha256"; done
+          ls -la
       - uses: actions/upload-artifact@v4
         with:
           name: NetScanner-${{ matrix.os }}
           path: release/*
-      - name: Attach to release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+
+  release:
+    needs: [version, build]
+    if: needs.version.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
         with:
+          path: release
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.version.outputs.version }}
+          name: NetScanner ${{ needs.version.outputs.version }}
+          target_commitish: ${{ github.sha }}
           files: release/*
           generate_release_notes: true
