@@ -84,13 +84,17 @@ jobs:
 
   release:
     needs: [version, build]
-    if: needs.version.outputs.release == 'true'
+    # GitHub sometimes has no free Mac for a long time. Publish what was built (Windows is required);
+    # re-running the failed macOS job later adds its file to the same release.
+    if: always() && needs.version.result == 'success' && needs.version.outputs.release == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: release
           merge-multiple: true
+      - name: Windows build is required
+        run: ls release/*-windows.zip release/*-windows.zip.sha256
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ needs.version.outputs.version }}
