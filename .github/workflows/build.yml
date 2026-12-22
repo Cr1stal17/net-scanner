@@ -1,0 +1,63 @@
+name: Build
+
+# Builds the app for Windows, macOS and Linux and publishes a GitHub Release.
+# Start it by pushing a version tag that matches VERSION in app.py:
+#     git tag v1.6.1 && git push origin v1.6.1
+# Installed apps find the new release by themselves and offer to update.
+# It can also be started by hand (Actions -> Build -> Run workflow) to just build, without a release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tag must match the version in app.py
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          python - <<'PY'
+          import re, sys
+          ver = re.search(r'APP_NAME, VERSION = "[^"]+", "([^"]+)"', open("app.py", encoding="utf-8").read()).group(1)
+          tag = "${{ github.ref_name }}".lstrip("v")
+          if ver != tag:
+              sys.exit(f"Tag v{tag} does not match VERSION = {ver} in app.py")
+          print("version", ver)
+          PY
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller pytest
+      - name: Tests
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then sudo apt-get install -y xvfb >/dev/null; xvfb-run -a python -m pytest -q; else python -m pytest -q; fi
+      - name: Build
+        run: python build.py --cli --zip
+      - name: Checksums
+        shell: bash
+        run: |
+          python -c "import glob,hashlib; [open(f+'.sha256','w').write(hashlib.sha256(open(f,'rb').read()).hexdigest()+'  '+f.split('/')[-1]+'\n') for f in glob.glob('release/*.zip')]"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NetScanner-${{ matrix.os }}
+          path: release/*
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/*
+          generate_release_notes: true

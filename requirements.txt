@@ -1,0 +1,5 @@
+customtkinter>=5.2.2
+certifi
+openpyxl>=3.1
+pystray>=0.19
+pillow>=10
